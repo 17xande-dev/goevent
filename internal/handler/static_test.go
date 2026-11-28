@@ -57,12 +57,48 @@ func TestAssets_BundledImagesAreServed(t *testing.T) {
 		if ct := res.Header.Get("Content-Type"); !strings.Contains(ct, wantType) {
 			t.Errorf("%s: Content-Type = %q, want %q", name, ct, wantType)
 		}
-		if !strings.Contains(res.Header.Get("Cache-Control"), "immutable") {
-			t.Errorf("%s: Cache-Control = %q", name, res.Header.Get("Cache-Control"))
-		}
 		if body == "" {
 			t.Errorf("%s served an empty body", name)
 		}
+	}
+}
+
+func TestStaticCacheOnlyForTheMatchingVersion(t *testing.T) {
+	withStaticDir(t, "")
+	srv := newPublic(t, testConfig(), "")
+	const bare = "/static/logo.svg"
+	versioned := assetURL("logo.svg")
+
+	for _, tc := range []struct {
+		name, path, cacheControl string
+	}{
+		{"matching", versioned, "public, max-age=31536000, immutable"},
+		{"bare", bare, "no-cache"},
+		{"wrong", bare + "?v=wrong", "no-cache"},
+		{"duplicate", versioned + "&v=wrong", "no-cache"},
+		{"malformed duplicate", versioned + "&v=%zz", "no-cache"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			res, _ := get(t, srv, tc.path)
+			if res.StatusCode != http.StatusOK {
+				t.Fatalf("GET: status = %d, want 200", res.StatusCode)
+			}
+			if got := res.Header.Get("Cache-Control"); got != tc.cacheControl {
+				t.Errorf("Cache-Control = %q, want %q", got, tc.cacheControl)
+			}
+			etag := res.Header.Get("ETag")
+			if etag == "" {
+				t.Fatal("missing ETag")
+			}
+			req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, srv.URL+tc.path, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			req.Header.Set("If-None-Match", etag)
+			if res, body := do(t, srv, req); res.StatusCode != http.StatusNotModified || body != "" {
+				t.Errorf("conditional GET: status = %d, body length = %d; want 304 with no body", res.StatusCode, len(body))
+			}
+		})
 	}
 }
 

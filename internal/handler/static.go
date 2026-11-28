@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io/fs"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -61,6 +62,7 @@ var contentTypes = map[string]string{
 type staticAsset struct {
 	body        []byte
 	contentType string
+	digest      string
 	etag        string
 	url         string
 }
@@ -165,6 +167,7 @@ func newAsset(name string, body []byte) (staticAsset, bool) {
 	return staticAsset{
 		body:        body,
 		contentType: contentType,
+		digest:      digest,
 		etag:        `"` + digest + `"`,
 		// The URL carries a hash of the content, so it can be cached forever and a
 		// replacement invalidates it automatically — no version number to remember
@@ -212,7 +215,14 @@ func (h *Handler) static(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", a.contentType)
 	w.Header().Set("ETag", a.etag)
-	// Immutable is honest here only because the URL is content-addressed.
-	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	// Only a single matching version identifies these bytes. Other URLs must
+	// revalidate so an asset replacement takes effect even at the same URL.
+	query, err := url.ParseQuery(r.URL.RawQuery)
+	versions := query["v"]
+	if err == nil && len(versions) == 1 && versions[0] == a.digest {
+		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	} else {
+		w.Header().Set("Cache-Control", "no-cache")
+	}
 	http.ServeContent(w, r, name, time.Time{}, bytes.NewReader(a.body))
 }
