@@ -76,7 +76,7 @@ make gate     # fmt-check, vet, build, sqlc-check, test (-race), then vulncheck
 
 There is no hosted CI for now, so run it yourself, with `make up` (or just
 `docker compose up -d --wait postgres`) providing Postgres. `make test` sets
-`REQUIRE_DB` and `REQUIRE_ZBAR`, so a missing database or `zbarimg` fails the run instead
+`TEST_REQUIRE_DB=1` and `REQUIRE_ZBAR=1`, so a missing database or `zbarimg` fails the run instead
 of skipping, and it prints how many tests skipped (the S3 contract test, unless
 `BLOB_TEST_ENDPOINT` is set). `make vulncheck` needs `make vulncheck-install` once.
 
@@ -84,8 +84,11 @@ of skipping, and it prints how many tests skipped (the S3 contract test, unless
 
 ```sh
 make test          # TEST_DATABASE_URL defaults to the Compose database on port 5433
-go test ./...      # database-backed tests skip when TEST_DATABASE_URL is unset (set REQUIRE_DB=1 to fail instead)
+go test ./...      # database-backed tests skip when TEST_DATABASE_URL is unset (set TEST_REQUIRE_DB=1 to fail instead)
 ```
+
+`TEST_REQUIRE_DB` accepts `1` or an empty value. `REQUIRE_DB` still works as a
+deprecated alias, including `make test REQUIRE_DB=` to allow database skips.
 
 Database tests get a private schema each ([`internal/dbtest`](../internal/dbtest/dbtest.go)):
 it is created, put on the `search_path`, migrated, and dropped on cleanup. They never

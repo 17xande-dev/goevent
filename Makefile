@@ -77,9 +77,11 @@ SQLC ?= sqlc
 GOVULNCHECK_VERSION ?= v1.9.0
 
 # `make test` turns a skipped database or QR-decoder test into a failure, so a
-# missing Postgres or zbar cannot read as a pass. Set either to empty to allow the
-# skip (`make test REQUIRE_ZBAR=`).
+# missing Postgres or zbar cannot read as a pass. Set TEST_REQUIRE_DB or
+# REQUIRE_ZBAR to empty to allow the corresponding skip. Keep the old
+# REQUIRE_DB make override working, including REQUIRE_DB= to allow skips.
 REQUIRE_DB ?= 1
+TEST_REQUIRE_DB ?= $(if $(REQUIRE_DB),1)
 REQUIRE_ZBAR ?= 1
 
 # The published image. There is no CI publishing this — see "publish" below —
@@ -184,11 +186,11 @@ vulncheck:
 ## test: run every test, including the database-backed ones, under the race detector
 # -count=1: a cached pass after an environment change is not a pass. Prints only
 # the package results, failures and skips, then how many tests skipped; with
-# REQUIRE_DB and REQUIRE_ZBAR set (the default) a skipped database or zbar test
+# TEST_REQUIRE_DB and REQUIRE_ZBAR set (the default) a skipped database or zbar test
 # fails instead.
 test:
 	@out="$$(mktemp)"; trap 'rm -f "$$out"' EXIT; \
-	TEST_DATABASE_URL="$(TEST_DATABASE_URL)" REQUIRE_DB="$(REQUIRE_DB)" REQUIRE_ZBAR="$(REQUIRE_ZBAR)" \
+	TEST_DATABASE_URL="$(TEST_DATABASE_URL)" TEST_REQUIRE_DB="$(TEST_REQUIRE_DB)" REQUIRE_ZBAR="$(REQUIRE_ZBAR)" \
 		go test -count=1 -race -v ./... 2>&1 | tee "$$out" | grep -E '^(ok|FAIL|panic|--- FAIL|--- SKIP)|^\s+--- SKIP' ; \
 	rc=$${PIPESTATUS[0]}; \
 	echo "skipped tests: $$(grep -cE -- '--- SKIP' "$$out")"; \

@@ -2,8 +2,8 @@
 //
 // Postgres has no t.TempDir() equivalent, so isolation is a schema per test:
 // create one, point search_path at it, migrate into it, drop it on cleanup.
-// When TEST_DATABASE_URL is unset the test skips, so `go test ./...` works for
-// a drive-by contributor with no infrastructure running.
+// When TEST_DATABASE_URL is unset, tests skip unless TEST_REQUIRE_DB=1
+// (or the deprecated REQUIRE_DB flag is nonempty).
 package dbtest
 
 import (
@@ -43,10 +43,16 @@ func Pool(t *testing.T) *pgxpool.Pool {
 func EmptyPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 
+	required := os.Getenv("TEST_REQUIRE_DB")
+	if required != "" && required != "1" {
+		t.Fatal("TEST_REQUIRE_DB must be 1 or unset")
+	}
 	url := os.Getenv("TEST_DATABASE_URL")
 	if url == "" {
-		// REQUIRE_DB (set by `make test`) turns the skip into a failure, so a
-		// missing database cannot make a run look green.
+		// A missing database must not make the gate look green.
+		if required == "1" {
+			t.Fatal("TEST_DATABASE_URL not set, and TEST_REQUIRE_DB=1")
+		}
 		if os.Getenv("REQUIRE_DB") != "" {
 			t.Fatal("TEST_DATABASE_URL not set, and REQUIRE_DB is set")
 		}
